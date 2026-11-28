@@ -9,4 +9,8 @@ __pycache__/
 .ipynb_checkpoints/
 
 # Sweep output kept locally
-results/
+!results/*.csv
+
+# Local data cache
+data/
+
