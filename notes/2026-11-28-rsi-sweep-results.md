@@ -97,16 +97,23 @@ Same 168-combo grid. $100k account, $10k per position, `allow_partial=False`,
 `cash_sharing=True`, `call_seq="auto"`. Benchmark: $100k split equally across
 the 39 stocks and held.
 
+> **Correction (2026-11-29):** the notebook's training-sweep cell was missing
+> `call_seq="auto"` (the held-out cell had it), so on days with both an exit and
+> an entry, the buy could run before the sale's cash was available.
+> `_v3_shared_cash.csv` was produced without it. The table below is the
+> corrected re-run (via `research/backtest.py`). Original values in brackets.
+
 | Train 2019–2023 | Sharpe | Max DD | Return | Exposure |
 |---|---|---|---|---|
 | Equal-weight B&H | 1.12 | -0.40 | 299% | 100% |
-| 21/40/70, filter on | 1.11 | -0.28 | 158% | 61% |
-| 14/40/80, filter on | 1.10 | -0.29 | 181% | 71% |
-| 14/40/80, filter off | 1.09 | -0.34 | 219% | 87% |
+| 14/40/80, filter off | 1.22 [1.09] | -0.31 [-0.34] | 257% [219%] | 85% [87%] |
+| 14/40/80, filter on | 1.19 [1.10] | -0.29 [-0.29] | 201% [181%] | 70% [71%] |
+| 21/40/70, filter on | 1.07 [1.11] | -0.33 [-0.28] | 153% [158%] | 62% [61%] |
 
-- No combination beat B&H Sharpe (combos with < 100 trades excluded). The best
-  ones tied it, with ~30% smaller drawdowns when the filter was on.
-- Median combo: Sharpe 0.57 (filter off) / 0.44 (filter on).
+- Only the 14/40/80 pair beat B&H Sharpe (combos with < 100 trades excluded),
+  and only slightly (1.22 / 1.19 vs 1.12). The filter-on version did it with a
+  ~27% smaller drawdown. Everything else trailed B&H.
+- Median combo: Sharpe 0.56 (filter off) / 0.44 (filter on).
 - "Entry 40" is a mild pullback, not oversold. The best rule is effectively
   "buy pullbacks in uptrends, sell strength."
 - Known bias: when cash is short, same-day signals fill in alphabetical column order.
@@ -117,7 +124,9 @@ the 39 stocks and held.
 **Combinations tested before picking finalists:** 480 (48 + 96 + 168 + 168).
 
 **Finalists (picked on training data, before looking):** 21/40/70 trend-on and
-14/40/80 trend-on.
+14/40/80 trend-on. (With the corrected training run, 21/40/70 would not have
+qualified; 14/40/80 filter-off would have taken its place. The held-out cell
+already used `call_seq="auto"`, so the held-out numbers below are unaffected.)
 
 **Hypothesis:** on 2024+, they match equal-weight B&H Sharpe with a meaningfully
 smaller max drawdown.
@@ -131,8 +140,10 @@ smaller max drawdown.
 **Verdict: hypothesis not confirmed.**
 - 14/40/80 matched B&H Sharpe, but its drawdown advantage disappeared (-0.23 vs -0.24).
 - 21/40/70 failed on Sharpe.
-- The finalists were nearly identical in training (1.105 vs 1.107) but split
-  sharply on new data, so the training ranking was mostly noise.
+- The finalists looked nearly identical in the original training run (1.10 vs
+  1.11) but split sharply on new data. In the corrected run they were already
+  further apart (1.19 vs 1.07), so the split is less surprising, but 14/40/80
+  still only matched B&H out of sample.
 - Over ~3 years, Sharpe's margin of error is roughly ±0.8, so 1.56 vs 1.41 is noise.
 - The held-out period had no severe bear market (B&H max DD only -24%), so the
   trend filter's crash protection couldn't show. Any drawdown benefit is regime-dependent.
@@ -147,6 +158,8 @@ smaller max drawdown.
 - Check neighbours: a smooth slope is real structure, a lone peak is luck.
 - Judge part-time strategies in one shared-cash account, not per-ticker accounts.
 - Write finalists and the hypothesis down before touching held-out data.
+- Keep simulation settings in one shared function. Retyping them per cell let
+  the training and held-out runs silently differ (`call_seq`).
 - The universe was picked from past top performers (returns, drawdown, Sharpe),
   so survivorship bias is built in. Any long-only rule looks good on it.
 
