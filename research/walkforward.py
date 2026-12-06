@@ -3,7 +3,7 @@ from research.backtest import buy_hold, simulate, summarize
 from research.strategies import random_signals
 
 def walk_forward(close, entries, exits, test_years, min_trades_per_year=20,
-                 **sim_kwargs):
+                overlay=None, **sim_kwargs):
     """Expanding-window walk-forward.
 
     For each test year: simulate every combination on all data before that year
@@ -26,7 +26,7 @@ def walk_forward(close, entries, exits, test_years, min_trades_per_year=20,
         m_test = summarize(pf_test)
         bh = buy_hold(close[test])
         returns.append(pd.DataFrame({
-            "strategy": pf_test.returns()[best],
+            "strategy": account_returns(pf_test, close[test], overlay)[best],
             "buy_hold": bh.returns()
         }))
 
@@ -48,15 +48,36 @@ def walk_forward(close, entries, exits, test_years, min_trades_per_year=20,
 
     return pd.DataFrame(rows).set_index("year"), pd.concat(returns)
 
-def yearly_returns(close, entries, exits, test_years, **sim_kwargs):
+def yearly_returns(close, entries, exits, test_years, overlay=None, **sim_kwargs):
     """Daily returns of every account, with a fresh account each year, stitched."""
     returns = []
 
     for year in test_years:
         test = slice(f"{year}-01-01", f"{year}-12-31")
-        returns.append(simulate(close[test], entries[test], exits[test],
-            **sim_kwargs).returns())
+        pf = simulate(close[test], entries[test], exits[test], **sim_kwargs)
+        returns.append(account_returns(pf, close[test], overlay))
     return pd.concat(returns)
+
+def account_returns(pf, close, overlay=None):
+    """Daily returns of each account.
+
+    overlay=None: idle cash earns nothing (plain strategy).
+    overlay=cost: idle cash sits in the equal-weight index of the same stocks.
+    Each dollar moved between index and stocks pays `cost`.
+    """
+    if overlay is None:
+        return pf.returns()
+
+    cash, value = pf.cash(), pf.value()
+    init = pf.init_cash
+    prev_cash = cash.shift(1).fillna(init)
+    prev_value = value.shift(1).fillna(init)
+
+    idle = prev_cash / prev_value
+    index_r = buy_hold(close).returns()
+    moved = (cash - prev_cash).abs() / prev_value
+
+    return pf.returns() + idle.mul(index_r, axis=0) - overlay * moved
 
 def random_probs(exposure, avg_hold):
       """Daily entry/exit probabilities for random signals with a given exposure and holding period."""

@@ -1,6 +1,7 @@
 # Stochastic, S&P 500 Universe and Regime Gating: Findings (2026-12-06)
 
-Notebooks: `notebooks/03_stochastic.ipynb`, `notebooks/04_regimes.ipynb`
+Notebooks: `notebooks/03_stochastic.ipynb`, `notebooks/04_regimes.ipynb`,
+`notebooks/05_costs.ipynb`, `notebooks/06_overlay.ipynb`
 Code: `research/data.py`, `research/regimes.py`, `research/strategies.py`,
 `scripts/build_universe.py`
 Follows: `notes/2026-11-30-walk-forward-results.md`
@@ -18,8 +19,13 @@ Follows: `notes/2026-11-30-walk-forward-results.md`
   favour trend following; the broad S&P 500 favours mean reversion. MA trend's
   edge mostly disappears on the S&P 500, while RSI and Connors improve.
 - **Connors RSI-2 is the strongest broad-universe result:** it beats every random
-  account, but its edge is about the size of the assumed trading costs. Next step
-  is a cost-sensitivity test.
+  account, but its edge is about the size of the assumed trading costs.
+- **Cost sensitivity (section 5):** nothing beats buy-and-hold at realistic
+  costs. Connors matches it on Sharpe only at ≤ 0.02% per side; RSI ties it at
+  ≤ 0.1% with half the exposure; MA trend never catches it.
+- **Index overlay (section 6):** putting idle cash in the index doesn't help.
+  Overlays trail B&H and tie or trail random overlays. RSI's standalone edge was
+  sitting partly in cash, not picking better stocks.
 
 ## Data: yfinance OHLC cache
 
@@ -133,6 +139,89 @@ MA fast 5/10/20 × slow 100/150/200.
   (RSI, gated RSI) is expected by chance. Only Connors (0%) and the clear
   failures (stochastic, gated MA trend) stand out.
 
+## 5. Cost sensitivity (S&P 500)
+
+Notebook: `notebooks/05_costs.ipynb`. Results: `results/cost_sensitivity_sp500.csv`.
+
+Same grids, universe and walk-forward as section 4 (all days, no gating), with
+parameters re-picked at each cost level. The whole per-side cost goes into
+`fees` (`slippage=0`). Random baselines pay the same costs. `stitched` and
+`vs_random` now live in `research/walkforward.py`.
+
+**Equal-weight B&H: Sharpe 1.06, return 151%, max DD -0.19.**
+
+| Cost per side | Connors Sharpe | Connors return | Random beating it | RSI Sharpe | RSI return | Random beating it | MA trend Sharpe | Random beating it |
+|---|---|---|---|---|---|---|---|---|
+| 0.20% | 0.16 | 4% | 0% | 0.94 | 55% | 7% | 0.89 | 3% |
+| 0.10% | 0.63 | 14% | 0% | 1.03 | 71% | 1% | 0.90 | 20% |
+| 0.05% | 0.86 | 18% | 0% | 1.04 | 73% | 1% | 0.93 | 23% |
+| 0.02% | 1.04 | 22% | 2% | 1.05 | 74% | 2% | 0.94 | 29% |
+| 0 | 1.16 | 25% | 4% | 1.06 | 75% | 2% | 0.95 | 29% |
+
+Random medians (0.2% → 0): Connors -0.53 / 0.19 / 0.57 / 0.80 / 0.95;
+RSI 0.88 / 0.90 / 0.92 / 0.94 / 0.95; MA trend 0.82 / 0.88 / 0.90 / 0.92 / 0.93.
+
+- **Connors** (~5,000–7,000 trades/yr, ~4-day holds, 15–20% invested): each
+  0.1% per side moves Sharpe by ~0.4. It matches B&H's Sharpe only at ≤ 0.02%
+  per side, and even at zero cost returns 25% vs B&H's 151% because it is
+  mostly in cash. Its lead over random shrinks as costs fall (0% → 4% of random
+  accounts better), so part of the 0.2% "edge" was trading less than random.
+  The bounce effect is real but modest (1.16 vs random 0.95 at zero cost).
+- **RSI** (~1,000 trades/yr, ~80-day holds, ~50% invested): barely
+  cost-sensitive. At ≤ 0.1% it ties B&H on Sharpe (1.03–1.06) with a smaller
+  drawdown (-0.15 vs -0.19) and beats 98–99% of random accounts. Same Sharpe
+  at half the exposure, not more return.
+- **MA trend:** never reaches B&H, and 20–29% of random accounts beat it at
+  low costs. No edge on the broad universe.
+- **Realistic costs:** roughly 0.01–0.05% per side for S&P 500 stocks at a
+  commission-free broker with small orders. The backtest also trades at the
+  signal's own close; in practice that means market-on-close orders sent
+  minutes earlier. Paper trading will measure the real figure.
+- **Bottom line:** nothing beats B&H at realistic costs. Connors (if costs
+  ≤ 0.02%) and RSI are worth keeping, but both are held back by low
+  exposure, which leads to the index-overlay test.
+
+## 6. Index overlay (S&P 500)
+
+Notebook: `notebooks/06_overlay.ipynb`. Results: `results/overlay_sp500.csv`.
+
+Idle cash sits in the equal-weight index of the same 501 stocks; each trade is
+funded by selling an index slice. `account_returns(pf, close, overlay=cost)` in
+`research/walkforward.py`:
+
+`overlay return = strategy return + yesterday's idle share × index return − cost × cash moved`
+
+- Every dollar moved between index and stocks pays the stock cost again
+  (conservative; an equal-weight ETF is cheaper to trade).
+- Sanity check: an account that never trades matches the index exactly
+  (max difference 0.0).
+- Parameters are still picked on standalone Sharpe. Random baselines get the
+  same overlay and costs.
+
+**Equal-weight B&H: Sharpe 1.06, return 151%, max DD -0.19.**
+
+| Cost per side | Connors overlay Sharpe | Return | Max DD | Random median (5–95%) | Random beating it | RSI overlay Sharpe | Return | Random median (5–95%) | Random beating it |
+|---|---|---|---|---|---|---|---|---|---|
+| 0.10% | 0.88 | 112% | -0.21 | 0.94 (0.92–0.96) | 100% | 0.98 | 136% | 1.02 (0.99–1.06) | 99% |
+| 0.05% | 0.98 | 133% | -0.21 | 1.00 (0.98–1.02) | 95% | 1.00 | 140% | 1.04 (1.01–1.07) | 98% |
+| 0.02% | 1.04 | 147% | -0.20 | 1.04 (1.01–1.06) | 28% | 1.01 | 143% | 1.05 (1.02–1.08) | 98% |
+
+- **Neither overlay beats B&H at any cost**, and both tie or trail random
+  overlays, the reverse of their standalone results.
+- **Why:** the overlay is always ~100% invested, so the only difference from
+  the index is which stocks it holds (minus extra costs).
+  - **RSI:** its stocks slightly lag the index while held (falling stocks tend to
+    keep lagging for a few months). Its standalone edge over random came from
+    sitting partly in cash (lower volatility, smaller drawdown), not from stock
+    selection.
+  - **Connors:** the 3–4 day bounce is real but pays costs on both legs. It only
+    breaks even with random overlays at 0.02% per side.
+- **Conclusion:** none of the daily-bar, long-only rules tested (RSI, MA trend,
+  MACD, Connors, stochastic) improves on holding the S&P 500 once universe,
+  costs and exposure are accounted for. That is the expected result for
+  well-known rules on large caps; the pipeline (walk-forward, matched random
+  baselines, cost and overlay tests, broad universe) is the lasting output.
+
 ## Lessons
 
 - Check that a regime label persists over the horizon you'll use it for,
@@ -148,8 +237,7 @@ MA fast 5/10/20 × slow 100/150/200.
 
 ## Next ideas
 
-1. **Cost sensitivity:** Connors and RSI on the S&P 500 at 0.2% / 0.1% / 0.05% /
-   0.02% per side. Where do they overtake B&H?
+1. **Done:** cost sensitivity (section 5), index overlay (section 6).
 2. **Stops and targets:** `sl_stop`, `tp_stop`, trailing stops, starting with Connors.
 3. **Market-wide regime:** index above/below 200-day MA or realized-volatility
    regimes, switching between trend and mean reversion over time.
