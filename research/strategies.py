@@ -92,3 +92,48 @@ def connors_grid(close, rsi_windows, entry_levels, exit_windows, trend=(False, T
     names = ["window", "entry", "exit_ma", "trend"]
 
     return pd.concat(entries, axis=1, names=names), pd.concat(exits, axis=1, names=names)
+
+def stochastic(high, low, close, window=14, smooth=3, d_window=3):
+    """Slow stochastic %K and %D, matching dbt mart_stochastic_signals."""
+    lowest = low.rolling(window).min()
+    highest = high.rolling(window).max()
+    k_raw = 100 * (close - lowest) / (highest - lowest).where(highest > lowest)
+    k = k_raw.rolling(smooth).mean()
+
+    return k, k.rolling(d_window).mean()
+
+def stochastic_grid(high, low, close, windows, oversold_levels, exit_rules,
+            trend=(False, True)):
+    """Buy when %K crosses above %D below an oversold level.
+
+    exit_rules: "cross80" (%K crosses below %D above 80), "ma5" (close > 5-day MA),
+    "hold10" (10 trading days after the entry signal, like the dbt mart).
+    """
+    up = uptrend(close)
+    ma5 = close.rolling(5).mean()
+    entries, exits = {}, {}
+
+    for w in windows:
+        k, d = stochastic(high, low, close, window=w)
+        k_up = k.vbt.crossed_above(d)
+        k_down = k.vbt.crossed_below(d)
+
+        for lvl in oversold_levels:
+            buy = k_up & (d < lvl)
+            for tf in trend:
+                entry = (buy & up) if tf else buy
+                for rule in exit_rules:
+                    if rule == "cross80":
+                        exit_ = k_down & (d > 80)
+                    elif rule == "ma5":
+                        exit_ = close > ma5
+                    elif rule == "hold10":
+                        exit_ = entry.shift(10, fill_value=False)
+                    else:
+                        raise ValueError(f"unknown exit rule: {rule}")
+                    entries[(w, lvl, rule, tf)] = entry
+                    exits[(w, lvl, rule, tf)] = exit_
+
+    names = ["window", "oversold", "exit_rule", "trend"]
+
+    return pd.concat(entries, axis=1, names=names), pd.concat(exits, axis=1, names=names)
