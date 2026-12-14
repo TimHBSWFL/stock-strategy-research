@@ -18,6 +18,10 @@ Follows: `notes/2026-12-06-stochastic-and-regimes.md`
 - **Crypto (BTC + ETH, long/flat):** walk-forward Sharpe 0.96 vs 0.85 for
   buy-and-hold, with max drawdown -0.38 vs -0.62. The best fixed rule (TSMOM-60,
   1.26) beats 99% of random accounts, but only 2 coins and 7 years.
+- **Both results hold on QuantConnect data (section 4).** Coinbase prices
+  reproduce the crypto table; roll-adjusted futures confirm trend (TSMOM 250
+  Sharpe 0.45 vs 0.34 on Yahoo, same 9 markets) and show Yahoo's long-only
+  futures were inflated (0.63 vs 0.34).
 - **Slow beats fast.** 250-day momentum > 120 > 60 > 20 on futures; fast
   signals are eaten by costs. Moving-average crossovers trail TSMOM.
 
@@ -153,6 +157,61 @@ mean reversion in index futures matches the stock results, but the sector
 split was chosen after seeing results (multiple testing). Not walk-forward
 tested.
 
+## 4. QuantConnect confirmation
+
+QuantConnect research notebook (`research.ipynb` in the QuantConnect project),
+with the `trend.py` functions pasted into a cell. Same code as notebook 07;
+only the data source changes.
+
+**Crypto (Coinbase via `qb.add_crypto`, from 2015-01 BTC / 2016-06 ETH):**
+
+- QuantConnect stamps daily bars at their **end** (midnight UTC the next day);
+  Yahoo labels them by the day they cover. Fix:
+  `close.index = close.index.normalize() - pd.Timedelta(days=1)` (run once).
+- After the shift, closes agree within ~0.1% on normal days (2.3% on the
+  2020-03-12 crash day, exchange vs cross-exchange average).
+
+| Sharpe, 2019–2026 | Yahoo | QuantConnect |
+|---|---|---|
+| TSMOM 20 / 60 / 120 / 250 | 1.20 / 1.26 / 1.12 / 0.92 | 1.15 / 1.25 / 1.06 / 0.89 |
+| MA 10/50 / 50/200 | 1.22 / 0.69 | 1.20 / 0.67 |
+| Buy-and-hold | 0.85 | 0.84 |
+| Walk-forward | 0.96 | 1.15 |
+
+Fixed rules agree within ~0.06. The walk-forward picked TSMOM 20 every
+year on QuantConnect (longer ETH history changes the training windows), so
+its result is fragile: call it 1.0–1.15. The robust finding is that every
+lookback from 20 to 120 days beats buy-and-hold on Sharpe and drawdown.
+
+**Roll-adjusted futures** (`qb.add_future`, `DataNormalizationMode.BACKWARDS_RATIO`,
+`DataMappingMode.OPEN_INTEREST`, front contract), 9 markets, 2010–2026:
+
+| Long-only annual return | Yahoo `=F` | QuantConnect |
+|---|---|---|
+| NG | -4.2% | -26.9% |
+| CL | +5.3% | -2.7% |
+| ZC | +2.2% | -1.3% |
+| ES / NQ | 12.2% / 17.0% | 11.5% / 15.2% |
+| ZN / ZB | -0.3% / -0.9% | +0.7% / +1.3% |
+| 6E | -1.7% | -3.1% |
+| GC (QuantConnect starts 2012-11) | 8.2% | 5.3% |
+
+| Sharpe, same 9 markets | Yahoo | QuantConnect |
+|---|---|---|
+| Long-only | 0.63 | 0.34 |
+| TSMOM 60 | 0.20 | 0.27 |
+| TSMOM 120 | 0.50 | 0.51 |
+| TSMOM 250 | 0.34 | 0.45 |
+
+- The NG and CL gaps match the earlier ETF estimates (UNG, USO): Yahoo's
+  missing roll cost was real and large.
+- **Long-only futures on Yahoo were inflated** (0.63 vs 0.34).
+- **The trend result holds on clean data, slightly better.** TSMOM shorts
+  persistently falling, contango-heavy markets like NG and earns the roll
+  instead of paying it. On roll-adjusted data trend beats long-only.
+- Volatility is 16–17% vs 13% with 31 markets: fewer markets, less
+  diversification.
+
 ## vectorbt vs pandas
 
 The pandas engine runs the whole notebook in about a minute.
@@ -180,8 +239,10 @@ The pandas engine runs the whole notebook in about a minute.
 
 ## Next ideas
 
-1. **Roll-adjusted futures on QuantConnect:** confirm TSMOM 250 and the SPY
-   overlay, with whole contracts and micro futures at a realistic account size.
+1. **Done (section 4):** crypto and roll-adjusted futures confirmed on
+   QuantConnect data. Next there: a LEAN algorithm for BTC/ETH long/flat
+   trend, backtest, then paper trade. Later: the futures overlay with whole
+   micro contracts at a realistic account size.
 2. **Ensemble of lookbacks** (120 + 250) and weekly rebalancing to cut turnover.
 3. **Connors RSI-2 on equity index and Treasury futures:** walk-forward and
    random baseline before trusting the sector result.
