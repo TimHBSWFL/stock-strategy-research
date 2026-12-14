@@ -22,6 +22,10 @@ Follows: `notes/2026-12-06-stochastic-and-regimes.md`
   reproduce the crypto table; roll-adjusted futures confirm trend (TSMOM 250
   Sharpe 0.45 vs 0.34 on Yahoo, same 9 markets) and show Yahoo's long-only
   futures were inflated (0.63 vs 0.34).
+- **LEAN backtest (section 5):** BTC/ETH long/flat trend with a ±5% band,
+  Coinbase fees: $10k → $83.7k (2019–2026), Sharpe 1.18, max drawdown -40%
+  vs BTC's -77%. Fees (~0.78% per trade) are the main cost; the band cut
+  them 59%. Rules frozen for paper trading.
 - **Slow beats fast.** 250-day momentum > 120 > 60 > 20 on futures; fast
   signals are eaten by costs. Moving-average crossovers trail TSMOM.
 
@@ -212,6 +216,65 @@ lookback from 20 to 120 days beats buy-and-hold on Sharpe and drawdown.
 - Volatility is 16–17% vs 13% with 31 markets: fewer markets, less
   diversification.
 
+## 5. LEAN backtest: BTC/ETH long/flat trend
+
+QuantConnect project `main.py`, class `CryptoTrend` (event-driven version of
+the research rule). Backtest 2019-01-01 → 2026-12-12, $10,000 start,
+`BrokerageName.COINBASE`, `AccountType.CASH` (no shorting or leverage), daily
+Coinbase bars.
+
+**Rules (frozen for paper trading):**
+
+- Signal: 60-day momentum (`close / close 60 days ago − 1`) from `self.history`.
+- **Band:** go in when momentum > +5%, go out when < −5%; in between, keep
+  the previous state (`self.in_trend` dict, the event-driven version of `ffill`).
+- Size: 40% annual vol target per coin (60-day EWMA, √365), divided by 2
+  coins, capped at 50% of the portfolio.
+- Skip trades smaller than 5% of the portfolio (exits always go through).
+- `set_holdings` market orders once a day; benchmark BTC.
+
+| | No band | ±5% band |
+|---|---|---|
+| Orders | 347 | 209 |
+| Traded volume | $4.04M | $1.64M |
+| **Total fees** | **$31,600** | **$12,900** |
+| End equity | $72,300 | $83,700 |
+| Annual return | 29.2% | 31.7% |
+| Sharpe (LEAN, net of risk-free rate) | 1.11 | 1.18 |
+| Max drawdown | -44.7% | -39.5% |
+| Win rate | 47% | 70% |
+
+| Year | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|---|---|
+| No band | +58% | +90% | +63% | -33% | +49% | +35% | +13% | -4% |
+| ±5% band | +71% | +49% | +66% | -29% | +53% | +50% | +20% | +3% |
+| BTC | | +302% | +63% | -65% | +155% | +119% | -4% | -14% |
+
+- **Fees:** LEAN's Coinbase model charged ~0.78% of traded value, about 8× the
+  0.1% assumed in research. Without the band, fees ate ~37% of gross gains;
+  93% of traded volume was entries and exits (the 60-day signal flipping
+  around zero), only 7% resizing.
+- **The band** cut traded volume and fees by 59% and improved return and
+  drawdown, as research predicted. Research (Yahoo, cost 0.78%, 50% cap):
+  Sharpe 0.96 → 1.15, entries 19.7 → 8.0 per year across both coins; at 0.1%
+  cost the band also didn't hurt (1.29 → 1.31). ±5% was chosen after seeing
+  that table, so treat it as a tuning choice; no further tuning on 2019–2026.
+- **Trade-off:** the band enters rallies later (2020: +49% vs +90%) but
+  avoids false starts. Long/flat still lost 29% in 2022 (each rally pulls it
+  back in), about half of BTC's -65%.
+- **vs BTC buy-and-hold:** lower total return in a 7-year bull run
+  (information ratio -0.86), with max drawdown -40% vs about -77%.
+- Event-driven gotcha: attributes used in `initialize` must be assigned before
+  use (`self.in_trend` built from `self.symbols` failed when placed first).
+
+**Paper-trading plan:** deploy with *QuantConnect Paper Trading* (needs a live
+node; check plan limits) for 2–3 months to check mechanics: orders on the
+right days, fills and fees vs backtest, restarts and data gaps. At ~8 entries
+per year, judging performance needs a year or more. Before trading live,
+compare venues: Coinbase retail fees (~0.78%) vs maker/limit orders, other
+exchanges, or spot BTC/ETH ETFs (IBIT, ETHA) at a commission-free broker
+(~0.25%/yr expense ratio, US market hours only).
+
 ## vectorbt vs pandas
 
 The pandas engine runs the whole notebook in about a minute.
@@ -240,8 +303,8 @@ The pandas engine runs the whole notebook in about a minute.
 ## Next ideas
 
 1. **Done (section 4):** crypto and roll-adjusted futures confirmed on
-   QuantConnect data. Next there: a LEAN algorithm for BTC/ETH long/flat
-   trend, backtest, then paper trade. Later: the futures overlay with whole
+   QuantConnect data. LEAN algorithm for BTC/ETH long/flat trend backtested
+   (section 5); next: paper trade with the frozen rules, then an ETF version. Later: the futures overlay with whole
    micro contracts at a realistic account size.
 2. **Ensemble of lookbacks** (120 + 250) and weekly rebalancing to cut turnover.
 3. **Connors RSI-2 on equity index and Treasury futures:** walk-forward and
