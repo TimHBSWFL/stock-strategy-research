@@ -24,9 +24,12 @@ class CryptoTrend(QCAlgorithm):
         self.max_weight = 0.50
         self.threshold = 0.05
         self.band = 0.05
-        self.in_trend = {symbol: False for symbol in self.symbols}
+        self.in_trend = None
 
     def on_data(self, data: Slice):
+        if self.in_trend is None:
+            self.in_trend = {s: self.portfolio[s].invested for s in self.symbols}
+
         hist = self.history(self.symbols, self.lookback + 61, Resolution.DAILY)
         if hist.empty:
             return
@@ -54,3 +57,7 @@ class CryptoTrend(QCAlgorithm):
                 self.set_holdings(symbol, target)
 
             self.plot("Weights", str(symbol), target)
+
+            if self.live_mode:
+                self.log(f"{symbol.value} mom {momentum[symbol]:+.3f} vol {vol[symbol]:.2f} "
+                         f"in_trend {self.in_trend[symbol]} target {target:.3f} current {current:.3f}")

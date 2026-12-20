@@ -23,7 +23,7 @@ Follows: `notes/2026-12-06-stochastic-and-regimes.md`
   Sharpe 0.45 vs 0.34 on Yahoo, same 9 markets) and show Yahoo's long-only
   futures were inflated (0.63 vs 0.34).
 - **LEAN backtest (section 5):** BTC/ETH long/flat trend with a ±5% band,
-  Coinbase fees: $10k → $83.7k (2019–2026), Sharpe 1.18, max drawdown -40%
+  Coinbase fees: $10k → $83.7k (2019 → Sept 2026), Sharpe 1.18, max drawdown -40%
   vs BTC's -77%. Fees (~0.78% per trade) are the main cost; the band cut
   them 59%. Rules frozen for paper trading.
 - **Slow beats fast.** 250-day momentum > 120 > 60 > 20 on futures; fast
@@ -219,9 +219,19 @@ lookback from 20 to 120 days beats buy-and-hold on Sharpe and drawdown.
 ## 5. LEAN backtest: BTC/ETH long/flat trend
 
 QuantConnect project `main.py`, class `CryptoTrend` (event-driven version of
-the research rule). Backtest 2019-01-01 → 2026-12-12, $10,000 start,
+the research rule). Backtest 2019-01-01 → 2026-09-15, $10,000 start,
 `BrokerageName.COINBASE`, `AccountType.CASH` (no shorting or leverage), daily
 Coinbase bars.
+
+- **The backtests end in September, not 2026-12-12.** QuantConnect holds back
+  the most recent 90 days as out-of-sample (`outOfSampleDays: 90` in the
+  results JSON's `algorithmConfiguration`), so the end date moves with the run
+  date (2026-09-15 for runs on 12-14, 2026-09-21 for a run on 12-20). The 2026
+  column below is year-to-date to mid-September.
+- **Restart-safe live version** (`in_trend` rebuilt from holdings on the first
+  bar, daily `self.log` in live mode only): the first 209 orders are identical
+  to the ±5% band run; the one extra order and higher end equity ($92,967)
+  come only from the 6 extra days of data. Behavior unchanged.
 
 **Rules (frozen for paper trading):**
 
